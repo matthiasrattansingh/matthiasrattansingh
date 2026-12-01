@@ -25,12 +25,9 @@ update public.markets set opens_at = opens_at - interval '12 hours'
 
 drop table public._e2e_snapshot;
 
--- ---------------------------------------------------------------- 2. budget: the FY2027 bill already passed -> FY2028 timing market
-update public.profiles p set play_balance = p.play_balance + x.cost
-  from (select user_id, sum(total_cost) cost from public.trades where market_id = 'budget-before-carnival' group by user_id) x
- where p.id = x.user_id;
-delete from public.markets where id = 'budget-before-carnival';
-
+-- ---------------------------------------------------------------- 2. budget: FY2027 bill already passed -> FY2028 timing market
+-- The FY2027 budget passed both Houses on 26 Oct 2026, so 'budget-before-carnival' is resolved YES
+-- (see the resolution note on that market) and this FY2028 market replaces it.
 insert into public.markets (id, slug, question, category, description, current_yes_price, volume, liquidity_note, opens_at, closes_at,
   resolution_date, resolution_source, resolution_criteria, image_emoji, key_facts, placeholders)
 values ('budget-fy2028-by-october', 'budget-fy2028-by-october',
@@ -43,7 +40,8 @@ values ('budget-fy2028-by-october', 'budget-fy2028-by-october',
   'Budget cycle: Fiscal Year 2028 (1 October 2027 – 30 September 2028). Passing step that counts: the Appropriation (Financial Year 2028) Bill is passed by BOTH the House of Representatives and the Senate. Resolves Yes if the Senate passage (the second House) happens on or before 11:59 PM on Sunday 31 October 2027. Resolves No if it has not happened by then, including if the budget is delayed by a dissolution of Parliament. Trading closes as soon as the official record shows the step completed.',
   '📜',
   '[{"label":"Budget cycle","value":"FY2028 (Oct 2027 – Sep 2028)"},{"label":"Passing step","value":"Appropriation Bill passed in both Houses"},{"label":"Deadline","value":"11:59 PM, Sunday 31 October 2027"},{"label":"Last year","value":"FY2027 bill passed the Senate on Mon 26 Oct 2026"}]'::jsonb,
-  '{}');
+  '{}')
+on conflict (id) do nothing;
 select setseed(0.17);
 insert into public.price_history (market_id, t, p)
 select 'budget-fy2028-by-october', timestamptz '2026-11-02 08:00-04' + (now() - timestamptz '2026-11-02 08:00-04') * (g.i / 31.0),
