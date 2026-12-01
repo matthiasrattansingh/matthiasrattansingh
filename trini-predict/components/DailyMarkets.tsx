@@ -5,7 +5,7 @@ import type { Market } from "@/types";
 import { fmtPrice, isTradable, sidePrice } from "@/lib/markets";
 import { ChanceBar } from "@/components/ui";
 
-const SERIES_ORDER = ["daily-rain", "daily-heat", "daily-brent", "daily-gas"];
+const SERIES_ORDER = ["daily-rain", "daily-heat", "daily-ferry", "daily-brent", "daily-gas"];
 
 function dayKey(m: Market) {
   // Each daily market is for the day after it closes (closes 11:59 PM the night before).
@@ -25,6 +25,7 @@ function dayLabel(key: string) {
 const SHORT: Record<string, string> = {
   "daily-rain": "Rain at Piarco",
   "daily-heat": "32 °C or hotter at Piarco",
+  "daily-ferry": "Any Trinidad – Tobago ferry sailing cancelled",
   "daily-brent": "Brent up on the day",
   "daily-gas": "Henry Hub gas up on the day",
 };

@@ -117,6 +117,7 @@ export const CATEGORIES: { name: Category; emoji: string; blurb: string }[] = [
   { name: "CPL Cricket", emoji: "🏏", blurb: "Caribbean Premier League" },
   { name: "Weather", emoji: "🌦️", blurb: "Rain, heat and storm season" },
   { name: "Soca & Carnival", emoji: "🎶", blurb: "Music and the road" },
+  { name: "Travel & Transport", emoji: "🚐", blurb: "Maxi-taxis, buses, fuel and the sea bridge" },
   { name: "Food & Prices", emoji: "🥙", blurb: "Everyday prices, checked on the street" },
   { name: "Culture", emoji: "🇹🇹", blurb: "Sport and national moments" },
   { name: "Energy", emoji: "🛢️", blurb: "Oil and gas benchmarks" },

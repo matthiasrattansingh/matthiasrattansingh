@@ -9,7 +9,8 @@ export type Category =
   | "Food & Prices"
   | "Culture"
   | "Energy"
-  | "Government & Public Life";
+  | "Government & Public Life"
+  | "Travel & Transport";
 
 export type MarketStatus = "open" | "closed" | "resolved-yes" | "resolved-no";
 
