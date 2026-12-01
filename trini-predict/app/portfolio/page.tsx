@@ -9,13 +9,13 @@ import JoinForm from "@/components/JoinForm";
 import ResetPanel from "@/components/ResetPanel";
 
 export default function PortfolioPage() {
-  const { state, ready, currentUser, signOut } = useStore();
+  const { state, ready, currentUser, signOut, email } = useStore();
   if (!ready) return <Loading />;
   if (!currentUser) {
     return (
       <div className="mx-auto max-w-md card p-6">
         <h1 className="text-xl font-bold">Your portfolio</h1>
-        <p className="mt-1 mb-4 text-sm text-ink-600">Join first — your play balance, positions and trades will show up here.</p>
+        <p className="mt-1 mb-4 text-sm text-ink-600">Join or sign in — your play balance, positions and trades will show up here.</p>
         <JoinForm />
       </div>
     );
@@ -41,9 +41,9 @@ export default function PortfolioPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold">Your portfolio</h1>
-          <p className="text-sm text-ink-600">Signed in as {currentUser.displayName} · 18+ confirmed</p>
+          <p className="text-sm text-ink-600">Signed in as {currentUser.displayName}{email ? ` (${email})` : ""} · 18+ confirmed</p>
         </div>
-        <button className="btn-ghost" onClick={signOut}>Sign out of this demo</button>
+        <button className="btn-ghost" onClick={signOut}>Sign out</button>
       </div>
 
       <section className="grid gap-3 sm:grid-cols-4">

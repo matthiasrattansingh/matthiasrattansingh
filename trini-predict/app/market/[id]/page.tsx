@@ -8,12 +8,15 @@ import { ChanceBar, Loading, PlaceholderBanner, ResolutionPanel, StatusBadge } f
 import PriceChart from "@/components/PriceChart";
 import TradeBox from "@/components/TradeBox";
 import { getPosition } from "@/lib/trades";
+import { useMarketTrades, usePriceHistory } from "@/lib/hooks";
 
 export default function MarketPage() {
   const { id } = useParams<{ id: string }>();
   const { state, ready, currentUser } = useStore();
-  if (!ready) return <Loading />;
   const market = state.markets.find((m) => m.id === id || m.slug === id);
+  const history = usePriceHistory(market?.id, market?.currentYesPrice);
+  const recent = useMarketTrades(market?.id, market?.volume);
+  if (!ready) return <Loading />;
   if (!market) {
     return (
       <div className="card p-8 text-center">
@@ -23,8 +26,6 @@ export default function MarketPage() {
     );
   }
   const event = market.eventId ? state.events.find((e) => e.id === market.eventId) : null;
-  const recent = state.trades.filter((t) => t.marketId === market.id).slice(0, 12);
-  const userName = (uid: string) => state.users.find((u) => u.id === uid)?.displayName ?? "Someone";
   const pos = currentUser ? getPosition(state, currentUser.id, market.id) : null;
 
   return (
@@ -68,7 +69,7 @@ export default function MarketPage() {
               </div>
             </div>
             <div className="mt-3"><ChanceBar yes={market.currentYesPrice} /></div>
-            <div className="mt-4"><PriceChart points={state.priceHistory[market.id] ?? []} /></div>
+            <div className="mt-4"><PriceChart points={history} /></div>
             <p className="mt-2 text-sm text-ink-600">{market.description}</p>
             <p className="mt-1 text-xs text-ink-400">{market.liquidityNote}</p>
           </section>
@@ -140,7 +141,7 @@ export default function MarketPage() {
                 {recent.map((t) => (
                   <li key={t.id} className="flex items-center justify-between gap-3 py-2">
                     <span>
-                      <strong>{userName(t.userId)}</strong> {t.action === "buy" ? "bought" : "sold"} {t.shares}{" "}
+                      <strong>{t.displayName ?? "Someone"}</strong> {t.action === "buy" ? "bought" : "sold"} {t.shares}{" "}
                       <span className={t.side === "yes" ? "font-semibold text-yes" : "font-semibold text-no"}>{t.side.toUpperCase()}</span> at {fmtPrice(t.priceAtTrade)}
                     </span>
                     <span className="shrink-0 text-xs text-ink-400">{fmtDateTime(t.createdAt)}</span>

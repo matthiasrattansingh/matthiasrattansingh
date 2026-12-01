@@ -17,11 +17,32 @@ import {
 import { MIN_RESOLUTION_NOTE } from "@/lib/trades";
 import { TEMPLATES, blankFieldProblems, draftToMarket, type MarketDraft } from "@/lib/templates";
 import { Loading, StatusBadge } from "@/components/ui";
+import JoinForm from "@/components/JoinForm";
 
 export default function AdminPage() {
-  const { state, ready, resetDemo } = useStore();
+  const { state, ready, currentUser, isAdmin } = useStore();
   const [filter, setFilter] = useState<"all" | "open" | "closed" | "resolved">("all");
   if (!ready) return <Loading />;
+  if (!currentUser) {
+    return (
+      <div className="mx-auto max-w-md card p-6">
+        <h1 className="mb-1 text-2xl font-extrabold">Admin</h1>
+        <p className="mb-4 text-sm text-ink-600">Sign in with an admin account to create, close and resolve markets.</p>
+        <JoinForm initialMode="signin" />
+      </div>
+    );
+  }
+  if (!isAdmin) {
+    return (
+      <div className="mx-auto max-w-md card p-6 text-sm">
+        <h1 className="mb-1 text-2xl font-extrabold">Admin</h1>
+        <p className="text-ink-600">
+          Your account ({currentUser.displayName}) isn&apos;t an admin. Market creation and resolution are limited to admins so
+          every result is checked against its named source.
+        </p>
+      </div>
+    );
+  }
 
   const markets = state.markets.filter((m) =>
     filter === "all" ? true : filter === "resolved" ? m.status.startsWith("resolved") : m.status === filter,
@@ -29,11 +50,11 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-8">
-      <div className="rounded-2xl border-2 border-dashed border-no/40 bg-no-50 p-4">
+      <div className="rounded-2xl border border-sea-500/30 bg-sea-50 p-4">
         <h1 className="text-2xl font-extrabold">Admin</h1>
         <p className="text-sm">
-          Prototype admin — <strong>not password protected</strong>. Anyone with this page can create, close and resolve markets.
-          Add real authentication before anyone else uses this.
+          Signed in as <strong>{currentUser.displayName}</strong> (admin). Changes here are live for everyone: resolving a market
+          pays out every holder immediately and cannot be undone.
         </p>
       </div>
 
@@ -58,21 +79,6 @@ export default function AdminPage() {
         ))}
       </section>
 
-      <section className="card p-5">
-        <h2 className="text-base font-bold">Demo data</h2>
-        <p className="mt-1 text-sm text-ink-600">
-          Restore all seed markets, demo users and demo trades. Your own account is kept but its balance goes back to 1,000 play
-          points.
-        </p>
-        <button
-          className="btn-ghost mt-3"
-          onClick={() => {
-            if (window.confirm("Reset all demo data back to the seed?")) resetDemo();
-          }}
-        >
-          Reset demo data
-        </button>
-      </section>
     </div>
   );
 }
@@ -102,6 +108,8 @@ function CreateMarket() {
   const [custom, setCustom] = useState<MarketDraft>(emptyCustom);
   const [startPrice, setStartPrice] = useState("50");
   const [created, setCreated] = useState<Market | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const template = TEMPLATES.find((t) => t.id === templateId);
   const draft: MarketDraft = template ? { ...template.build(values), currentYesPrice: Number(startPrice) || 50 } : custom;
@@ -116,14 +124,17 @@ function CreateMarket() {
     return Array.from(new Set(p));
   }, [template, values, draft, startPrice]);
 
-  function publish() {
+  async function publish() {
     if (problems.length) return;
-    const r = createMarket(draftToMarket(draft));
+    setBusy(true);
+    const r = await createMarket(draftToMarket(draft));
+    setBusy(false);
     if (r.ok) {
       setCreated(r.value);
+      setCreateError(null);
       setValues({});
       setCustom(emptyCustom);
-    }
+    } else setCreateError(r.error);
   }
 
   return (
@@ -211,8 +222,9 @@ function CreateMarket() {
           ))}
         </ul>
       )}
-      <button className="btn-primary" disabled={problems.length > 0} onClick={publish}>
-        Publish market
+      {createError && <p className="rounded-xl bg-no-50 px-3 py-2 text-sm text-no">{createError}</p>}
+      <button className="btn-primary" disabled={problems.length > 0 || busy} onClick={publish}>
+        {busy ? "Publishing…" : "Publish market"}
       </button>
       {created && (
         <p className="rounded-xl bg-yes-50 px-3 py-2 text-sm text-yes">
@@ -319,8 +331,9 @@ function EventsAdmin() {
                 <button
                   className="btn-primary"
                   disabled={!winner[ev.id] || (note[ev.id] ?? "").trim().length < MIN_RESOLUTION_NOTE}
-                  onClick={() => {
-                    const r = resolveEvent(ev.id, winner[ev.id] === "__none" ? null : winner[ev.id], note[ev.id] ?? "");
+                  onClick={async () => {
+                    if (!window.confirm("Resolve every song in this event and pay out? This cannot be undone.")) return;
+                    const r = await resolveEvent(ev.id, winner[ev.id] === "__none" ? null : winner[ev.id], note[ev.id] ?? "");
                     setMsg({ ...msg, [ev.id]: r.ok ? `Event resolved. Paid out ${fmtPoints(r.value.paid)} to winning holders.` : r.error });
                   }}
                 >
@@ -342,10 +355,9 @@ function EventsAdmin() {
 /* ------------------------------------------------------------------ */
 
 function MarketAdminRow({ market }: { market: Market }) {
-  const { state, closeMarket } = useStore();
+  const { closeMarket } = useStore();
   const [panel, setPanel] = useState<"none" | "edit" | "resolve">("none");
   const [msg, setMsg] = useState<string | null>(null);
-  const holders = state.positions.filter((p) => p.marketId === market.id && p.yesShares + p.noShares > 0).length;
   const resolved = market.status.startsWith("resolved");
 
   return (
@@ -358,7 +370,7 @@ function MarketAdminRow({ market }: { market: Market }) {
             <StatusBadge status={market.status} />
             <span>{market.category}</span>
             <span>· Yes {Math.round(market.currentYesPrice)}c</span>
-            <span>· {holders} holder{holders === 1 ? "" : "s"}</span>
+            <span>· {market.volume.toLocaleString()} shares traded</span>
             <span>· resolves {fmtDate(market.resolutionDate)}</span>
             {market.placeholders && market.placeholders.length > 0 && (
               <span className="rounded-full bg-sun-100 px-2 py-0.5 font-semibold text-ink-900">{market.placeholders.length} placeholder(s)</span>
@@ -373,8 +385,8 @@ function MarketAdminRow({ market }: { market: Market }) {
           {market.status === "open" && (
             <button
               className="btn-ghost"
-              onClick={() => {
-                const r = closeMarket(market.id);
+              onClick={async () => {
+                const r = await closeMarket(market.id);
                 setMsg(r.ok ? "Market closed. Trading is stopped until it is resolved." : r.error);
               }}
             >
@@ -412,7 +424,7 @@ function EditMarket({ market, onDone }: { market: Market; onDone: (msg: string) 
   const hardProblems = publishProblems({ ...f, closesAt: f.closesAt }).filter((p) => !p.includes("blank template slot"));
   const softProblems = publishProblems({ ...f }).filter((p) => p.includes("blank template slot"));
 
-  function save() {
+  async function save() {
     if (hardProblems.length) {
       setError(hardProblems.join(" "));
       return;
@@ -423,7 +435,7 @@ function EditMarket({ market, onDone }: { market: Market; onDone: (msg: string) 
       return;
     }
     const closesAt = f.closesAt === market.closesAt.slice(0, 10) ? market.closesAt : `${f.closesAt}T23:59:00-04:00`;
-    const r = updateMarket(market.id, {
+    const r = await updateMarket(market.id, {
       question: f.question,
       outcomeLabel: market.eventId ? f.outcomeLabel : market.outcomeLabel,
       description: f.description,
@@ -533,10 +545,10 @@ function PlaceholderClear({ market, onDone }: { market: Market; onDone: (m: stri
   return (
     <button
       className="btn-ghost"
-      onClick={() => {
+      onClick={async () => {
         if (window.confirm("Confirm every placeholder fact on this market has been checked and filled in?")) {
-          updateMarket(market.id, { placeholders: [], adminNote: undefined });
-          onDone("Placeholders marked as checked.");
+          const r = await updateMarket(market.id, { placeholders: [], adminNote: undefined });
+          onDone(r.ok ? "Placeholders marked as checked." : r.error);
         }
       }}
     >
@@ -598,7 +610,7 @@ function ResolveMarket({ market, onDone }: { market: Market; onDone: (msg: strin
     reader.readAsDataURL(file);
   }
 
-  function submit() {
+  async function submit() {
     if (!outcome) return setError("Choose Yes or No.");
     if (pc) {
       if (pc.vendors.some((v) => /\[[^\]]*\]/.test(`${v.name} ${v.location}`)))
@@ -618,9 +630,10 @@ function ResolveMarket({ market, onDone }: { market: Market; onDone: (msg: strin
           photoDataUrl: photo,
         }
       : null;
-    const r = resolveMarket(market.id, outcome, note, evidence);
+    if (!window.confirm(`Resolve ${outcome.toUpperCase()} and pay out every winning holder? This cannot be undone.`)) return;
+    const r = await resolveMarket(market.id, outcome, note, evidence);
     if (!r.ok) return setError(r.error);
-    onDone(`Resolved ${outcome.toUpperCase()}. Paid ${fmtPoints(r.value.paid)} to ${r.value.winners} winning holder(s).`);
+    onDone(`Resolved ${outcome.toUpperCase()}. Paid ${fmtPoints(r.value.paid)} to winning holders.`);
   }
 
   return (

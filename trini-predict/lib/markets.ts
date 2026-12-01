@@ -131,8 +131,9 @@ export function categoryEmoji(c: Category): string {
 /* Status & validation                                                 */
 /* ------------------------------------------------------------------ */
 
-export function isTradable(m: Market): boolean {
-  return m.status === "open";
+/** Open for trading: status is open AND the closing time has not passed. */
+export function isTradable(m: Pick<Market, "status" | "closesAt">, now: Date = new Date()): boolean {
+  return m.status === "open" && new Date(m.closesAt).getTime() > now.getTime();
 }
 
 export function statusLabel(s: MarketStatus): string {

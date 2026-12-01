@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Market, Side } from "@/types";
 import { useStore } from "@/lib/store";
 import { checkTrade, getPosition } from "@/lib/trades";
-import { MAX_SHARES_PER_MARKET, fmtChance, fmtPoints, fmtPrice, quote, round2, sidePrice } from "@/lib/markets";
+import { MAX_SHARES_PER_MARKET, isTradable, fmtChance, fmtPoints, fmtPrice, quote, round2, sidePrice } from "@/lib/markets";
 import JoinForm from "@/components/JoinForm";
 import ResetPanel from "@/components/ResetPanel";
 
@@ -17,6 +17,7 @@ export default function TradeBox({ market, initialMode }: { market: Market; init
   const [reviewing, setReviewing] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const initAction = initialMode?.action;
   const initSide = initialMode?.side;
@@ -24,12 +25,12 @@ export default function TradeBox({ market, initialMode }: { market: Market; init
     if (initAction && initSide) setMode({ action: initAction, side: initSide });
   }, [initAction, initSide]);
 
-  if (market.status !== "open") {
+  if (!isTradable(market)) {
     return (
       <div className="card p-5 text-sm">
         <h2 className="text-base font-bold">Trading is closed</h2>
         <p className="mt-1 text-ink-600">
-          {market.status === "closed"
+          {market.status === "closed" || market.status === "open"
             ? "This market has closed and is waiting for the official result. Positions will pay out when it resolves."
             : `This market resolved ${market.status === "resolved-yes" ? "YES" : "NO"}. Each winning share paid 100c (1 point).`}
         </p>
@@ -40,7 +41,7 @@ export default function TradeBox({ market, initialMode }: { market: Market; init
   if (!currentUser) {
     return (
       <div className="card p-5">
-        <h2 className="mb-3 text-base font-bold">Join to make a prediction</h2>
+        <h2 className="mb-3 text-base font-bold">Join or sign in to make a prediction</h2>
         <JoinForm />
       </div>
     );
@@ -63,8 +64,10 @@ export default function TradeBox({ market, initialMode }: { market: Market; init
     setError(null);
   }
 
-  function confirm() {
-    const r = trade({ marketId: market.id, side: mode.side, action: mode.action, shares });
+  async function confirm() {
+    setBusy(true);
+    const r = await trade({ marketId: market.id, side: mode.side, action: mode.action, shares });
+    setBusy(false);
     setReviewing(false);
     if (!r.ok) {
       setError(r.error);
@@ -151,7 +154,7 @@ export default function TradeBox({ market, initialMode }: { market: Market; init
         </dl>
       )}
 
-      {problem && validShares && <p className="mt-3 rounded-lg bg-no-50 px-3 py-2 text-sm text-no" role="alert">{problem}</p>}
+      {problem && validShares && !done && <p className="mt-3 rounded-lg bg-no-50 px-3 py-2 text-sm text-no" role="alert">{problem}</p>}
       {error && <p className="mt-3 rounded-lg bg-no-50 px-3 py-2 text-sm text-no" role="alert">{error}</p>}
       {done && <p className="mt-3 rounded-lg bg-yes-50 px-3 py-2 text-sm text-yes" role="status">{done}</p>}
 
@@ -169,8 +172,8 @@ export default function TradeBox({ market, initialMode }: { market: Market; init
             <button type="button" className="btn-ghost" onClick={() => setReviewing(false)}>
               Cancel
             </button>
-            <button type="button" className="btn-primary" onClick={confirm}>
-              Confirm
+            <button type="button" className="btn-primary" onClick={confirm} disabled={busy}>
+              {busy ? "Saving…" : "Confirm"}
             </button>
           </div>
         </div>

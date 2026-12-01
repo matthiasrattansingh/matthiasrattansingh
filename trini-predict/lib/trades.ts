@@ -3,6 +3,7 @@
 
 import type { AppState, Market, Payout, Position, PriceEvidence, Side, Trade, User } from "@/types";
 import {
+  isTradable,
   MAX_SHARES_PER_MARKET,
   PAYOUT_PER_SHARE_CENTS,
   RESET_THRESHOLD,
@@ -60,7 +61,7 @@ export function checkTrade(state: AppState, req: TradeRequest): string | null {
   if (!user) return "Join Trini Predict first to start trading.";
   if (!user.is18Confirmed) return "Please confirm you are 18 or older before trading.";
   if (!market) return "Market not found.";
-  if (market.status !== "open") return "This market is no longer open for trading.";
+  if (!isTradable(market)) return "This market is no longer open for trading.";
   if (!Number.isInteger(req.shares) || req.shares <= 0) return "Enter a whole number of shares (1 or more).";
 
   const pos = getPosition(state, req.userId, req.marketId);

@@ -302,7 +302,7 @@ const seedMarkets: SeedMarket[] = [
     resolutionDate: "2027-02-09",
     resolutionSource:
       "NYMEX Henry Hub Natural Gas (front month) daily settlement price, as published by CME Group (cmegroup.com).",
-    resolutionCriteria: `Uses one benchmark only: NYMEX Henry Hub Natural Gas front-month settlement. Compare the settlement on the start date, Tuesday 1 December 2026, with the settlement on the last trading day on or before Carnival Monday, ${CARNIVAL_MONDAY_WORDS} (that is Monday 8 February 2027 itself, if NYMEX trades that day). Resolves Yes if the end price is higher. Resolves No if it is equal to or lower. Admin records both prices and both dates in the resolution note.`,
+    resolutionCriteria: `Uses one benchmark only: NYMEX Henry Hub Natural Gas front-month settlement. Compare the settlement on the start date, Tuesday 1 December 2026, with the settlement on the last trading day on or before Carnival Monday, ${CARNIVAL_MONDAY_WORDS} (that day itself, if NYMEX trades that day). Resolves Yes if the end price is higher. Resolves No if it is equal to or lower. Admin records both prices and both dates in the resolution note.`,
     imageEmoji: "🔥",
     featured: false,
     keyFacts: [
@@ -383,7 +383,7 @@ export const seedEvents: MarketEvent[] = [
     category: "Soca & Carnival",
     description:
       "One Yes/No market per contender. For this event, 'biggest' means the official Road March winner for Carnival 2027.",
-    resolutionCriteria: `Resolves to the song officially declared Road March winner for Carnival 2027 (Carnival Monday ${CARNIVAL_MONDAY_WORDS} and Tuesday 9 February 2027). That song's market resolves Yes; every other listed song resolves No. If the declared winner is not one of the listed songs, all listed songs resolve No.`,
+    resolutionCriteria: `Resolves to the song officially declared Road March winner for Carnival 2027 (Carnival Monday and Tuesday, 8–9 February 2027). That song's market resolves Yes; every other listed song resolves No. If the declared winner is not one of the listed songs, all listed songs resolve No.`,
     resolutionSource: "The official Road March 2027 result announced by the National Carnival Commission of Trinidad and Tobago (NCC).",
     resolutionDate: "2027-02-12",
     closesAt: `${CARNIVAL_MONDAY}T04:00:00-04:00`,

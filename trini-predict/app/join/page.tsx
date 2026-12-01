@@ -13,7 +13,7 @@ export default function JoinPage() {
   if (!ready) return <Loading />;
   return (
     <div className="mx-auto max-w-md card p-6">
-      <h1 className="text-2xl font-extrabold">Join Trini Predict</h1>
+      <h1 className="text-2xl font-extrabold">Join or sign in</h1>
       {currentUser ? (
         <div className="mt-3 space-y-3 text-sm">
           <p>

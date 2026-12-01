@@ -1,241 +1,287 @@
 "use client";
 
-// Demo data layer: the whole AppState lives in React state and is persisted
-// to localStorage. Every mutation goes through the pure functions in
-// lib/trades.ts, so swapping this file for Supabase / Postgres calls later
-// does not change any business rule.
+// Shared multi-user data layer backed by Supabase.
+// - Everyone reads the same markets / events (live via Realtime).
+// - The signed-in user's profile, positions, trades and payouts are loaded per user.
+// - Every write is a Postgres function (place_trade, daily_reset, admin_*) that
+//   re-checks all rules server-side; the browser cannot write tables directly.
+// The state keeps the AppState shape so the pure helpers in lib/trades.ts
+// (previews, P/L) work unchanged.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { AppState, Market, MarketEvent, PriceEvidence, Side, User } from "@/types";
-import { buildSeedState, SEED_VERSION } from "@/lib/seed";
-import {
-  closeMarket as closeMarketFn,
-  newId,
-  placeTrade,
-  resetBalance,
-  resolveMarket as resolveMarketFn,
-  type Result,
-  type TradeRequest,
-} from "@/lib/trades";
-import { STARTING_BALANCE } from "@/lib/markets";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import type { AppState, Market, PriceEvidence, Side, User } from "@/types";
+import { supabase } from "@/lib/supabase";
+import { marketPatchToJson, toEvent, toMarket, toPayout, toPosition, toTrade, toUser } from "@/lib/db";
+import type { Result, TradeRequest } from "@/lib/trades";
 
-const STORAGE_KEY = "trini-predict:v1";
+const empty: AppState = {
+  version: 1,
+  users: [],
+  markets: [],
+  events: [],
+  trades: [],
+  positions: [],
+  payouts: [],
+  priceHistory: {},
+  currentUserId: null,
+};
 
-function load(): AppState {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as AppState;
-      if (parsed && parsed.version === SEED_VERSION) return parsed;
-    }
-  } catch {
-    // corrupted or unavailable storage — fall back to a fresh seed
-  }
-  return buildSeedState();
-}
+const fail = (e: { message?: string } | null | undefined, fallback = "Something went wrong. Please try again."): { ok: false; error: string } => ({
+  ok: false,
+  error: cleanError(e?.message) || fallback,
+});
 
-function save(state: AppState) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // storage full or blocked (private mode): the demo keeps working in memory
-  }
+function cleanError(msg?: string): string {
+  if (!msg) return "";
+  if (/Database error saving new user/i.test(msg)) return "Couldn't create the account — the display name may be taken. Try another.";
+  if (/Email not confirmed/i.test(msg)) return "Please confirm your email first — check your inbox for the link, then sign in.";
+  if (/Invalid login credentials/i.test(msg)) return "Email or password is incorrect.";
+  return msg;
 }
 
 interface Store {
   ready: boolean;
+  error: string | null;
   state: AppState;
   currentUser: User | null;
-  signUp: (displayName: string, is18Confirmed: boolean) => Result<User>;
-  signOut: () => void;
-  trade: (req: Omit<TradeRequest, "userId">) => Result<{ newBalance: number }>;
-  dailyReset: () => Result<null>;
-  createMarket: (m: Market) => Result<Market>;
-  updateMarket: (id: string, patch: Partial<Market>) => Result<null>;
-  updateEvent: (id: string, patch: Partial<MarketEvent>) => Result<null>;
-  closeMarket: (id: string) => Result<null>;
-  resolveMarket: (id: string, outcome: Side, note: string, evidence?: PriceEvidence | null) => Result<{ paid: number; winners: number }>;
-  resolveEvent: (eventId: string, winningMarketId: string | null, note: string) => Result<{ paid: number }>;
-  resetDemo: () => void;
+  email: string | null;
+  isAdmin: boolean;
+  signUp: (p: { email: string; password: string; displayName: string; is18Confirmed: boolean }) => Promise<Result<{ needsConfirmation: boolean }>>;
+  signIn: (email: string, password: string) => Promise<Result<null>>;
+  signOut: () => Promise<void>;
+  trade: (req: Omit<TradeRequest, "userId">) => Promise<Result<{ newBalance: number }>>;
+  dailyReset: () => Promise<Result<null>>;
+  createMarket: (m: Market) => Promise<Result<Market>>;
+  updateMarket: (id: string, patch: Partial<Market>) => Promise<Result<null>>;
+  closeMarket: (id: string) => Promise<Result<null>>;
+  resolveMarket: (id: string, outcome: Side, note: string, evidence?: PriceEvidence | null) => Promise<Result<{ paid: number }>>;
+  resolveEvent: (eventId: string, winningMarketId: string | null, note: string) => Promise<Result<{ paid: number }>>;
+  refreshMarkets: () => Promise<void>;
 }
 
 const StoreContext = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<AppState>(() => buildSeedState());
+  const [state, setState] = useState<AppState>(empty);
   const [ready, setReady] = useState(false);
-  const ref = useRef(state);
+  const [error, setError] = useState<string | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const uidRef = useRef<string | null>(null);
 
+  const refreshMarkets = useCallback(async () => {
+    const sb = supabase();
+    const [m, e] = await Promise.all([
+      sb.from("markets").select("*").order("created_at", { ascending: true }),
+      sb.from("market_events").select("*"),
+    ]);
+    if (m.error || e.error) {
+      setError("Couldn't load markets. Check your connection and refresh.");
+      return;
+    }
+    setError(null);
+    setState((s) => ({ ...s, markets: (m.data ?? []).map(toMarket), events: (e.data ?? []).map(toEvent) }));
+  }, []);
+
+  const refreshMe = useCallback(async (uid: string | null) => {
+    uidRef.current = uid;
+    if (!uid) {
+      setIsAdmin(false);
+      setState((s) => ({ ...s, users: [], trades: [], positions: [], payouts: [], currentUserId: null }));
+      return;
+    }
+    const sb = supabase();
+    const [p, pos, tr, po] = await Promise.all([
+      sb.from("profiles").select("*").eq("id", uid).maybeSingle(),
+      sb.from("positions").select("*").eq("user_id", uid),
+      sb.from("trades").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(500),
+      sb.from("payouts").select("*").eq("user_id", uid),
+    ]);
+    if (uidRef.current !== uid) return; // signed out / switched meanwhile
+    setIsAdmin(!!p.data?.is_admin);
+    setState((s) => ({
+      ...s,
+      users: p.data ? [toUser(p.data)] : [],
+      currentUserId: p.data ? uid : null,
+      positions: (pos.data ?? []).map(toPosition),
+      trades: (tr.data ?? []).map(toTrade),
+      payouts: (po.data ?? []).map(toPayout),
+    }));
+  }, []);
+
+  // Initial load + auth listener + live market prices.
   useEffect(() => {
-    const loaded = load();
-    ref.current = loaded;
-    setState(loaded);
-    setReady(true);
+    const sb = supabase();
+    let cancelled = false;
+    (async () => {
+      const { data } = await sb.auth.getSession();
+      if (cancelled) return;
+      setSession(data.session);
+      await Promise.all([refreshMarkets(), refreshMe(data.session?.user.id ?? null)]);
+      if (!cancelled) setReady(true);
+    })();
+    const { data: sub } = sb.auth.onAuthStateChange((_evt, s) => {
+      setSession(s);
+      if ((s?.user.id ?? null) !== uidRef.current) void refreshMe(s?.user.id ?? null);
+    });
+    const channel = sb
+      .channel("markets-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "markets" }, (payload) => {
+        if (payload.eventType === "DELETE") return;
+        const m = toMarket(payload.new);
+        setState((s) => {
+          const exists = s.markets.some((x) => x.id === m.id);
+          return { ...s, markets: exists ? s.markets.map((x) => (x.id === m.id ? m : x)) : [...s.markets, m] };
+        });
+        // A resolution may have paid us out: refresh our balance.
+        if (m.status.startsWith("resolved") && uidRef.current) void refreshMe(uidRef.current);
+      })
+      .subscribe();
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+      void sb.removeChannel(channel);
+    };
+  }, [refreshMarkets, refreshMe]);
+
+  const signUp: Store["signUp"] = useCallback(async ({ email, password, displayName, is18Confirmed }) => {
+    const name = displayName.trim();
+    if (name.length < 2 || name.length > 24) return { ok: false, error: "Choose a display name of 2–24 characters." };
+    if (!is18Confirmed) return { ok: false, error: "You must confirm you are 18 or older to join." };
+    if (password.length < 8) return { ok: false, error: "Use a password of at least 8 characters." };
+    const sb = supabase();
+    const avail = await sb.rpc("display_name_available", { p_name: name });
+    if (avail.error) return fail(avail.error);
+    if (!avail.data) return { ok: false, error: "That display name is taken — try another." };
+    const { data, error: err } = await sb.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: { display_name: name, is_18_confirmed: true },
+        emailRedirectTo: typeof window !== "undefined" ? `${window.location.origin}/join` : undefined,
+      },
+    });
+    if (err) return fail(err);
+    // Supabase returns a user with no identities when the email is already registered.
+    if (data.user && data.user.identities && data.user.identities.length === 0) {
+      return { ok: false, error: "An account with that email already exists — sign in instead." };
+    }
+    return { ok: true, value: { needsConfirmation: !data.session } };
   }, []);
 
-  const commit = useCallback((next: AppState) => {
-    ref.current = next;
-    setState(next);
-    save(next);
+  const signIn: Store["signIn"] = useCallback(async (email, password) => {
+    const { error: err } = await supabase().auth.signInWithPassword({ email: email.trim(), password });
+    if (err) return fail(err);
+    return { ok: true, value: null };
   }, []);
 
-  const currentUser = useMemo(
-    () => state.users.find((u) => u.id === state.currentUserId) ?? null,
-    [state.users, state.currentUserId],
-  );
-
-  const signUp: Store["signUp"] = useCallback(
-    (displayName, is18Confirmed) => {
-      const name = displayName.trim();
-      if (name.length < 2 || name.length > 24) return { ok: false, error: "Choose a display name of 2–24 characters." };
-      if (!is18Confirmed) return { ok: false, error: "You must confirm you are 18 or older to join." };
-      const s = ref.current;
-      if (s.users.some((u) => u.displayName.toLowerCase() === name.toLowerCase() && u.id !== s.currentUserId)) {
-        return { ok: false, error: "That display name is taken — try another." };
-      }
-      const user: User = {
-        id: newId("u"),
-        displayName: name,
-        playBalance: STARTING_BALANCE,
-        is18Confirmed: true,
-        createdAt: new Date().toISOString(),
-        totalFunded: STARTING_BALANCE,
-        lastResetDate: null,
-      };
-      commit({ ...s, users: [...s.users, user], currentUserId: user.id });
-      return { ok: true, value: user };
-    },
-    [commit],
-  );
-
-  const signOut = useCallback(() => commit({ ...ref.current, currentUserId: null }), [commit]);
+  const signOut = useCallback(async () => {
+    await supabase().auth.signOut();
+    await refreshMe(null);
+  }, [refreshMe]);
 
   const trade: Store["trade"] = useCallback(
-    (req) => {
-      const s = ref.current;
-      if (!s.currentUserId) return { ok: false, error: "Join Trini Predict first to start trading." };
-      const r = placeTrade(s, { ...req, userId: s.currentUserId });
-      if (!r.ok) return r;
-      commit(r.value.state);
-      const u = r.value.state.users.find((x) => x.id === s.currentUserId)!;
-      return { ok: true, value: { newBalance: u.playBalance } };
+    async (req) => {
+      const { data, error: err } = await supabase().rpc("place_trade", {
+        p_market_id: req.marketId,
+        p_side: req.side,
+        p_action: req.action,
+        p_shares: req.shares,
+      });
+      if (err) return fail(err);
+      await Promise.all([refreshMe(uidRef.current), refreshMarkets()]);
+      return { ok: true, value: { newBalance: Number((data as { new_balance: number }).new_balance) } };
     },
-    [commit],
+    [refreshMe, refreshMarkets],
   );
 
-  const dailyReset: Store["dailyReset"] = useCallback(() => {
-    const s = ref.current;
-    if (!s.currentUserId) return { ok: false, error: "Join first." };
-    const r = resetBalance(s, s.currentUserId);
-    if (!r.ok) return r;
-    commit(r.value);
+  const dailyReset: Store["dailyReset"] = useCallback(async () => {
+    const { error: err } = await supabase().rpc("daily_reset");
+    if (err) return fail(err);
+    await refreshMe(uidRef.current);
     return { ok: true, value: null };
-  }, [commit]);
+  }, [refreshMe]);
 
   const createMarket: Store["createMarket"] = useCallback(
-    (m) => {
-      const s = ref.current;
-      let id = m.id;
-      let n = 2;
-      while (s.markets.some((x) => x.id === id)) id = `${m.id}-${n++}`;
-      const market = { ...m, id, slug: id };
-      commit({
-        ...s,
-        markets: [...s.markets, market],
-        priceHistory: { ...s.priceHistory, [id]: [{ t: new Date().toISOString(), p: market.currentYesPrice }] },
-      });
-      return { ok: true, value: market };
+    async (m) => {
+      const { data, error: err } = await supabase().rpc("admin_create_market", { p: marketPatchToJson(m) });
+      if (err) return fail(err);
+      await refreshMarkets();
+      return { ok: true, value: { ...m, id: String(data), slug: String(data) } };
     },
-    [commit],
+    [refreshMarkets],
   );
 
   const updateMarket: Store["updateMarket"] = useCallback(
-    (id, patch) => {
-      const s = ref.current;
-      if (!s.markets.some((m) => m.id === id)) return { ok: false, error: "Market not found." };
-      commit({ ...s, markets: s.markets.map((m) => (m.id === id ? { ...m, ...patch, id: m.id } : m)) });
+    async (id, patch) => {
+      const { error: err } = await supabase().rpc("admin_update_market", { p_id: id, p: marketPatchToJson(patch) });
+      if (err) return fail(err);
+      await refreshMarkets();
       return { ok: true, value: null };
     },
-    [commit],
-  );
-
-  const updateEvent: Store["updateEvent"] = useCallback(
-    (id, patch) => {
-      const s = ref.current;
-      if (!s.events.some((e) => e.id === id)) return { ok: false, error: "Event not found." };
-      commit({ ...s, events: s.events.map((e) => (e.id === id ? { ...e, ...patch, id: e.id } : e)) });
-      return { ok: true, value: null };
-    },
-    [commit],
+    [refreshMarkets],
   );
 
   const closeMarket: Store["closeMarket"] = useCallback(
-    (id) => {
-      const r = closeMarketFn(ref.current, id);
-      if (!r.ok) return r;
-      commit(r.value);
+    async (id) => {
+      const { error: err } = await supabase().rpc("admin_close_market", { p_id: id });
+      if (err) return fail(err);
+      await refreshMarkets();
       return { ok: true, value: null };
     },
-    [commit],
+    [refreshMarkets],
   );
 
   const resolveMarket: Store["resolveMarket"] = useCallback(
-    (id, outcome, note, evidence) => {
-      const r = resolveMarketFn(ref.current, id, outcome, note, evidence);
-      if (!r.ok) return r;
-      commit(r.value.state);
-      const paid = r.value.payouts.reduce((a, p) => a + p.amount, 0);
-      return { ok: true, value: { paid, winners: r.value.payouts.length } };
+    async (id, outcome, note, evidence) => {
+      const { data, error: err } = await supabase().rpc("admin_resolve_market", {
+        p_id: id,
+        p_outcome: outcome,
+        p_note: note,
+        p_evidence: evidence ?? null,
+      });
+      if (err) return fail(err);
+      await Promise.all([refreshMarkets(), refreshMe(uidRef.current)]);
+      return { ok: true, value: { paid: Number(data) } };
     },
-    [commit],
+    [refreshMarkets, refreshMe],
   );
 
   const resolveEvent: Store["resolveEvent"] = useCallback(
-    (eventId, winningMarketId, note) => {
-      let s = ref.current;
-      const members = s.markets.filter(
-        (m) => m.eventId === eventId && m.status !== "resolved-yes" && m.status !== "resolved-no",
-      );
-      if (members.length === 0) return { ok: false, error: "No unresolved markets in this event." };
-      let paid = 0;
-      for (const m of members) {
-        const outcome: Side = m.id === winningMarketId ? "yes" : "no";
-        const r = resolveMarketFn(s, m.id, outcome, note);
-        if (!r.ok) return r;
-        s = r.value.state;
-        paid += r.value.payouts.reduce((a, p) => a + p.amount, 0);
-      }
-      commit(s);
-      return { ok: true, value: { paid } };
+    async (eventId, winningMarketId, note) => {
+      const { data, error: err } = await supabase().rpc("admin_resolve_event", {
+        p_event_id: eventId,
+        p_winner: winningMarketId ?? "",
+        p_note: note,
+      });
+      if (err) return fail(err);
+      await Promise.all([refreshMarkets(), refreshMe(uidRef.current)]);
+      return { ok: true, value: { paid: Number(data) } };
     },
-    [commit],
+    [refreshMarkets, refreshMe],
   );
 
-  const resetDemo = useCallback(() => {
-    const keepUser = ref.current.users.find((u) => u.id === ref.current.currentUserId && !u.isDemo);
-    const fresh = buildSeedState();
-    if (keepUser) {
-      fresh.users.push({ ...keepUser, playBalance: STARTING_BALANCE, totalFunded: STARTING_BALANCE, lastResetDate: null });
-      fresh.currentUserId = keepUser.id;
-    }
-    commit(fresh);
-  }, [commit]);
+  const currentUser = state.users.find((u) => u.id === state.currentUserId) ?? null;
 
   const value: Store = {
     ready,
+    error,
     state,
     currentUser,
+    email: session?.user.email ?? null,
+    isAdmin,
     signUp,
+    signIn,
     signOut,
     trade,
     dailyReset,
     createMarket,
     updateMarket,
-    updateEvent,
     closeMarket,
     resolveMarket,
     resolveEvent,
-    resetDemo,
+    refreshMarkets,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
@@ -246,3 +292,4 @@ export function useStore(): Store {
   if (!ctx) throw new Error("useStore must be used inside <StoreProvider>");
   return ctx;
 }
+

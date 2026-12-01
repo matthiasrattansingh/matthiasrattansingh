@@ -6,11 +6,13 @@ import { CATEGORIES, fmtChance, fmtDate, sidePrice } from "@/lib/markets";
 import { EventCard, MarketCard } from "@/components/MarketCard";
 import { ChanceBar, Loading } from "@/components/ui";
 import PriceChart from "@/components/PriceChart";
+import { usePriceHistory } from "@/lib/hooks";
 
 export default function HomePage() {
-  const { state, ready } = useStore();
+  const { state, ready, error } = useStore();
   const live = state.markets.filter((m) => m.status === "open" || m.status === "closed");
   const featured = live.find((m) => m.featured) ?? live[0];
+  const featuredHistory = usePriceHistory(featured?.id, featured?.currentYesPrice);
 
   return (
     <div className="space-y-10">
@@ -27,6 +29,7 @@ export default function HomePage() {
         </div>
       </section>
 
+      {error && <p className="rounded-xl bg-no-50 px-4 py-3 text-sm text-no">{error}</p>}
       {!ready ? (
         <Loading />
       ) : (
@@ -47,7 +50,7 @@ export default function HomePage() {
                     <p className="mt-2 text-xs text-ink-400">Resolves {fmtDate(featured.resolutionDate)} · {featured.resolutionSource}</p>
                   </div>
                 </div>
-                <PriceChart points={state.priceHistory[featured.id] ?? []} />
+                <PriceChart points={featuredHistory} />
               </Link>
             </section>
           )}
