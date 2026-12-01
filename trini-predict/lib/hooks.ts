@@ -37,8 +37,9 @@ export function useMarketTrades(marketId: string | undefined, version: unknown, 
     let live = true;
     supabase()
       .from("trades")
-      .select("*, profiles(display_name)")
+      .select("*, profiles!inner(display_name, hidden)")
       .eq("market_id", marketId)
+      .eq("profiles.hidden", false)
       .order("created_at", { ascending: false })
       .limit(limit)
       .then(({ data }) => {
