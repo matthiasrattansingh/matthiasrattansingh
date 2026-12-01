@@ -64,7 +64,8 @@ export default function HomePage() {
           <DailyMarkets markets={state.markets} />
 
           {CATEGORIES.map((cat) => {
-            const markets = live.filter((m) => m.category === cat.name && !m.eventId);
+            // The featured market is already shown above, so don't repeat it in its category.
+            const markets = live.filter((m) => m.category === cat.name && !m.eventId && m.id !== featured?.id);
             const events = state.events.filter((e) => e.category === cat.name);
             const eventBlocks = events
               .map((e) => ({ e, ms: live.filter((m) => m.eventId === e.id) }))

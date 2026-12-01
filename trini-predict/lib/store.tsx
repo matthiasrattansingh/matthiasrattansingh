@@ -73,7 +73,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const refreshMarkets = useCallback(async () => {
     const sb = supabase();
     const [m, e] = await Promise.all([
-      sb.from("markets").select("*").order("created_at", { ascending: true }),
+      sb.from("markets").select("*").eq("hidden", false).order("created_at", { ascending: true }),
       sb.from("market_events").select("*"),
     ]);
     if (m.error || e.error) {
@@ -130,6 +130,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "markets" }, (payload) => {
         if (payload.eventType === "DELETE") return;
         const m = toMarket(payload.new);
+        if ((payload.new as { hidden?: boolean }).hidden) return;
         setState((s) => {
           const exists = s.markets.some((x) => x.id === m.id);
           return { ...s, markets: exists ? s.markets.map((x) => (x.id === m.id ? m : x)) : [...s.markets, m] };
