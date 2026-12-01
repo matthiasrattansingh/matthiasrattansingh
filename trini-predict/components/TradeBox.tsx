@@ -7,6 +7,7 @@ import { checkTrade, getPosition } from "@/lib/trades";
 import { MAX_SHARES_PER_MARKET, isTradable, fmtChance, fmtPoints, fmtPrice, quote, round2, sidePrice } from "@/lib/markets";
 import JoinForm from "@/components/JoinForm";
 import ResetPanel from "@/components/ResetPanel";
+import { skillIfRight } from "@/lib/skill";
 
 type Mode = { action: "buy" | "sell"; side: Side };
 
@@ -151,6 +152,12 @@ export default function TradeBox({ market, initialMode }: { market: Market; init
             </>
           )}
           <Row label={`${mode.side.toUpperCase()} price after`} value={fmtPrice(q.endPrice)} />
+          {mode.action === "buy" && (
+            <Row
+              label="Skill if you're right / wrong"
+              value={`+${skillIfRight(q.avgPrice)} / −${Math.round(q.avgPrice)}`}
+            />
+          )}
         </dl>
       )}
 

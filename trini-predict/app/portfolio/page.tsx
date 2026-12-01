@@ -7,9 +7,12 @@ import { positionCost, positionValue, userNetWorth, userProfit } from "@/lib/tra
 import { Loading } from "@/components/ui";
 import JoinForm from "@/components/JoinForm";
 import ResetPanel from "@/components/ResetPanel";
+import RecordCard from "@/components/RecordCard";
+import { useUserRecord } from "@/lib/hooks";
 
 export default function PortfolioPage() {
   const { state, ready, currentUser, signOut, email } = useStore();
+  const record = useUserRecord(currentUser?.id, state.payouts.length + state.markets.filter((m) => m.status.startsWith("resolved")).length);
   if (!ready) return <Loading />;
   if (!currentUser) {
     return (
@@ -57,6 +60,8 @@ export default function PortfolioPage() {
           hint={`vs ${fmtPoints(currentUser.totalFunded)} play points received`}
         />
       </section>
+
+      <RecordCard record={record} />
 
       <ResetPanel />
 

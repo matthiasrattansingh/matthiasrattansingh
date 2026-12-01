@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { MAX_SHARES_PER_MARKET, PRICE_RULE_SENTENCE, STARTING_BALANCE } from "@/lib/markets";
+import { SKILL_RULE, TIERS } from "@/lib/skill";
 
 export const metadata = { title: "How it works — Trini Predict" };
 
@@ -56,6 +57,21 @@ export default function HowItWorks() {
         <p className="text-ink-600">
           That keeps things easy to follow: a big order moves the price more than a small one, and you can always see the price
           after your order before you confirm.
+        </p>
+      </section>
+
+      <section className="card space-y-3 p-5 text-sm">
+        <h2 className="text-lg font-bold">Skill score and seasons</h2>
+        <p>{SKILL_RULE}</p>
+        <p>
+          Example: you buy YES at 20c and it happens — that call scores <strong>+80</strong>. You follow the crowd at 90c and it
+          happens — <strong>+10</strong>. You buy at 90c and it doesn&apos;t happen — <strong>−90</strong>. Copying the crowd scores
+          zero on average, so the only way up is to be right when others aren&apos;t.
+        </p>
+        <p>
+          Every calendar month is a new season with a fresh leaderboard. Tiers:{" "}
+          {TIERS.map((t) => `${t.emoji} ${t.name}${Number.isFinite(t.min) ? ` (${t.min}+)` : ""}`).join(" · ")}. Badges mark
+          milestones like your first correct call or calling it at 25c or less. It&apos;s all bragging rights — no prizes.
         </p>
       </section>
 
