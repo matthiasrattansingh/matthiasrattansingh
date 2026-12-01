@@ -31,6 +31,7 @@ export const toMarket = (r: any): Market => ({
   priceEvidence: r.price_evidence,
   placeholders: r.placeholders ?? [],
   adminNote: r.admin_note ?? undefined,
+  series: r.series ?? null,
 });
 
 export const toEvent = (r: any): MarketEvent => ({

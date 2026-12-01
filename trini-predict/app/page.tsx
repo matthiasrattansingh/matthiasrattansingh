@@ -6,12 +6,18 @@ import { CATEGORIES, fmtChance, fmtDate, sidePrice } from "@/lib/markets";
 import { EventCard, MarketCard } from "@/components/MarketCard";
 import { ChanceBar, Loading } from "@/components/ui";
 import PriceChart from "@/components/PriceChart";
+import DailyMarkets from "@/components/DailyMarkets";
 import { usePriceHistory } from "@/lib/hooks";
 
 export default function HomePage() {
   const { state, ready, error } = useStore();
-  const live = state.markets.filter((m) => m.status === "open" || m.status === "closed");
+  // Daily markets get their own section; long-running markets fill the category grids.
+  const live = state.markets.filter((m) => (m.status === "open" || m.status === "closed") && !m.series);
   const featured = live.find((m) => m.featured) ?? live[0];
+  const resolved = state.markets
+    .filter((m) => m.status.startsWith("resolved"))
+    .sort((a, b) => (b.resolvedAt ?? "").localeCompare(a.resolvedAt ?? ""))
+    .slice(0, 6);
   const featuredHistory = usePriceHistory(featured?.id, featured?.currentYesPrice);
 
   return (
@@ -55,6 +61,8 @@ export default function HomePage() {
             </section>
           )}
 
+          <DailyMarkets markets={state.markets} />
+
           {CATEGORIES.map((cat) => {
             const markets = live.filter((m) => m.category === cat.name && !m.eventId);
             const events = state.events.filter((e) => e.category === cat.name);
@@ -83,13 +91,11 @@ export default function HomePage() {
             );
           })}
 
-          {state.markets.some((m) => m.status.startsWith("resolved")) && (
+          {resolved.length > 0 && (
             <section>
               <h2 className="mb-3 text-xl font-bold">Recently resolved</h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {state.markets
-                  .filter((m) => m.status.startsWith("resolved"))
-                  .map((m) => (
+                {resolved.map((m) => (
                     <MarketCard key={m.id} market={m} />
                   ))}
               </div>

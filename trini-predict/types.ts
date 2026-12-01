@@ -82,6 +82,8 @@ export interface Market {
   placeholders?: string[];
   /** Admin-only notes (not shown on the public page). */
   adminNote?: string;
+  /** Recurring daily series this market belongs to (e.g. "daily-rain"), or null. */
+  series?: string | null;
 }
 
 /** A grouped multi-outcome event — one Yes/No market per outcome. */

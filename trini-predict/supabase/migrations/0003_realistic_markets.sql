@@ -10,17 +10,20 @@
 begin;
 
 -- ---------------------------------------------------------------- 1. remove E2E test data
-delete from public.markets where id not in (select id from public._e2e_snapshot);
+delete from public.markets where id like 'will-trinbago-knight-riders-beat-e2e-test-xi%';
 delete from public.profiles where display_name in ('E2E Player', 'E2E Admin');
 delete from auth.users where email in ('e2e-player@trini-predict.test', 'e2e-admin@trini-predict.test');
 update public.markets m set current_yes_price = s.current_yes_price, volume = s.volume, status = s.status
   from public._e2e_snapshot s where s.id = m.id;
-delete from public.price_history where id > 576;
-drop table public._e2e_snapshot;
+delete from public.price_history where id between 577 and 582;
 -- Seed timestamps were written for 09:00 TT time on 1 Dec; move them 12h earlier so none are in the future.
-update public.price_history set t = t - interval '12 hours';
-update public.trades set created_at = created_at - interval '12 hours';
-update public.markets set opens_at = opens_at - interval '12 hours' where opens_at > now();
+update public.price_history set t = t - interval '12 hours' where id <= 576;
+update public.trades set created_at = created_at - interval '12 hours'
+ where user_id in (select id from public.profiles where is_demo);
+update public.markets set opens_at = opens_at - interval '12 hours'
+ where opens_at > now() and id in (select id from public._e2e_snapshot);
+
+drop table public._e2e_snapshot;
 
 -- ---------------------------------------------------------------- 2. budget: the FY2027 bill already passed -> FY2028 timing market
 update public.profiles p set play_balance = p.play_balance + x.cost
