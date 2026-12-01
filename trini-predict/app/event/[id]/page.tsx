@@ -35,7 +35,7 @@ export default function EventPage() {
       <header className="flex items-start gap-4">
         <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-sun-100 text-3xl">{event.imageEmoji}</span>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Grouped event · one Yes/No market per song</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Grouped event · one Yes/No market per outcome</p>
           <h1 className="text-2xl font-extrabold leading-tight sm:text-3xl">{event.title}</h1>
           <p className="mt-1 text-sm text-ink-600">{event.description}</p>
         </div>

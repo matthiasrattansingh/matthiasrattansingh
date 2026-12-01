@@ -41,7 +41,7 @@ export function EventCard({ event, markets }: { event: MarketEvent; markets: Mar
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sun-100 text-xl">{event.imageEmoji}</span>
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Grouped event · {markets.length} songs</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Grouped event · {markets.length} outcomes</div>
           <h3 className="font-semibold leading-snug group-hover:text-sea-700">{event.title}</h3>
         </div>
       </div>
@@ -56,7 +56,7 @@ export function EventCard({ event, markets }: { event: MarketEvent; markets: Mar
           </li>
         ))}
       </ul>
-      <p className="text-xs text-ink-400">One Yes/No market per song · Resolves {fmtDate(event.resolutionDate)}</p>
+      <p className="text-xs text-ink-400">One Yes/No market per outcome · Resolves {fmtDate(event.resolutionDate)}</p>
     </Link>
   );
 }

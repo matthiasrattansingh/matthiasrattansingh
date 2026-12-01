@@ -304,7 +304,7 @@ function EventsAdmin() {
             <div>
               <Link href={`/event/${ev.id}`} className="font-semibold hover:text-sea-700">{ev.imageEmoji} {ev.title}</Link>
               <p className="text-ink-600">
-                Edit each song slot&apos;s artist and title under &ldquo;Manage markets&rdquo; below (Edit → Song label). Do not invent titles.
+                Edit each outcome&apos;s label under &ldquo;Manage markets&rdquo; below (Edit → Outcome label). Only list real, checked contenders.
               </p>
             </div>
             <ul className="list-disc pl-5">
@@ -320,7 +320,7 @@ function EventsAdmin() {
                   {unresolved.map((m) => (
                     <option key={m.id} value={m.id}>{m.outcomeLabel}</option>
                   ))}
-                  <option value="__none">Winner is not one of the listed songs (all resolve No)</option>
+                  <option value="__none">Winner is not any listed outcome (all resolve No)</option>
                 </select>
                 <textarea
                   className="input min-h-20"
@@ -453,7 +453,7 @@ function EditMarket({ market, onDone }: { market: Market; onDone: (msg: string) 
     <div className="mt-4 grid gap-3 border-t border-black/5 pt-4 sm:grid-cols-2">
       {market.eventId && (
         <div className="sm:col-span-2">
-          <label className="label">Song label (Song X — Artist — Title)</label>
+          <label className="label">Outcome label</label>
           <input
             className="input"
             value={f.outcomeLabel}
