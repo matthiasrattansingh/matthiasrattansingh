@@ -1,10 +1,10 @@
-// Skill score: credit for beating the crowd, not for trading more.
+// Credits: earned for beating the crowd, not for trading more. Credits have no cash value.
 // One call per resolved market on your net side, at your average entry price p (cents):
 //   right -> +(100 - p)      wrong -> -p
 // Copying a fair crowd price averages zero, so a positive score means you knew better.
 
 export const SKILL_RULE =
-  "When a market resolves, your call scores 100 minus the price you paid if you were right, or minus the price you paid if you were wrong. One call per market, however many shares — so it rewards being right against the crowd, not trading big.";
+  "When a market resolves, you earn 100 minus the price you paid in credits if you were right, or lose the price you paid if you were wrong. One call per market, however many shares — so credits reward being right against the crowd, not trading big. Credits have no cash value.";
 
 export function skillIfRight(price: number) {
   return Math.round(100 - price);
@@ -57,7 +57,7 @@ export function badgesFor(r: UserRecord | null): Badge[] {
     { emoji: "🦅", name: "Called it", how: "Be right after buying at 25c or less", earned: (r?.underdog_wins ?? 0) >= 1 },
     { emoji: "📅", name: "Daily regular", how: "Be right on 10 daily markets", earned: (r?.daily_correct ?? 0) >= 10 },
     { emoji: "🎯", name: "Sharp eye", how: "10+ correct calls with 60%+ accuracy", earned: correct >= 10 && correct / Math.max(1, calls) >= 0.6 },
-    { emoji: "🔮", name: "Beat the crowd", how: "Reach a total skill score of 300", earned: (r?.skill ?? 0) >= 300 },
+    { emoji: "🔮", name: "Beat the crowd", how: "Reach 300 credits in total", earned: (r?.skill ?? 0) >= 300 },
   ];
 }
 

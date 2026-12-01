@@ -20,7 +20,7 @@ export default function LeaderboardPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-extrabold">Leaderboard</h1>
-        <p className="text-sm text-ink-600">Bragging rights only — no prizes, no cash value.</p>
+        <p className="text-sm text-ink-600">Credits and play points are bragging rights only — no prizes, no cash value.</p>
       </div>
       <div className="inline-grid grid-cols-2 gap-1 rounded-xl bg-black/5 p-1 text-sm font-semibold">
         <button onClick={() => setTab("season")} className={`rounded-lg px-4 py-1.5 ${tab === "season" ? "bg-white shadow-sm" : "text-ink-600"}`}>
@@ -49,7 +49,7 @@ export default function LeaderboardPage() {
                   <th>Predictor</th>
                   <th className="text-right">Record</th>
                   <th className="text-right">Best call</th>
-                  <th className="px-4 text-right">Skill</th>
+                  <th className="px-4 text-right">Credits</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/5">

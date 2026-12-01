@@ -32,8 +32,8 @@ export default function Responsible() {
           <li>You must confirm you are 18 or older to join.</li>
           <li>No countdown timers, no &ldquo;last chance&rdquo; pop-ups, and no nudges to trade more after a loss.</li>
           <li>
-            Seasons, tiers and badges reward accuracy, not volume: each market counts once however many shares you hold, and there
-            are no prizes.
+            Credits, seasons, tiers and badges reward accuracy, not volume: each market counts once however many shares you hold.
+            Credits have no cash value and cannot be exchanged for money or prizes.
           </li>
         </ul>
       </Section>

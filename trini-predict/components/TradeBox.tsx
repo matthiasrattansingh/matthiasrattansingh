@@ -154,7 +154,7 @@ export default function TradeBox({ market, initialMode }: { market: Market; init
           <Row label={`${mode.side.toUpperCase()} price after`} value={fmtPrice(q.endPrice)} />
           {mode.action === "buy" && (
             <Row
-              label="Skill if you're right / wrong"
+              label="Credits if you're right / wrong"
               value={`+${skillIfRight(q.avgPrice)} / −${Math.round(q.avgPrice)}`}
             />
           )}

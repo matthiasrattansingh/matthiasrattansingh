@@ -13,17 +13,17 @@ export default function RecordCard({ record }: { record: UserRecord | null }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-bold">Your record</h2>
-          <p className="text-xs text-ink-600">Skill rewards being right against the crowd — not trading more.</p>
+          <p className="text-xs text-ink-600">Credits reward being right against the crowd — not trading more. No cash value.</p>
         </div>
         <span className="rounded-full bg-sea-50 px-3 py-1 text-sm font-bold text-sea-700">
           {tier.emoji} {tier.name} · {seasonLabel()}
         </span>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Season skill" value={signed(r?.season_skill ?? 0)} tone={(r?.season_skill ?? 0) >= 0 ? "text-yes" : "text-no"} />
+        <Stat label="Season credits" value={signed(r?.season_skill ?? 0)} tone={(r?.season_skill ?? 0) >= 0 ? "text-yes" : "text-no"} />
         <Stat label="Season record" value={`${r?.season_correct ?? 0}–${(r?.season_calls ?? 0) - (r?.season_correct ?? 0)}`} />
         <Stat label="All-time accuracy" value={acc === null ? "—" : `${acc}%`} />
-        <Stat label="All-time skill" value={signed(r?.skill ?? 0)} />
+        <Stat label="All-time credits" value={signed(r?.skill ?? 0)} />
       </div>
       {r && r.best_score !== null && r.best_score > 0 && r.best_question && (
         <p className="mt-3 text-sm text-ink-600">
