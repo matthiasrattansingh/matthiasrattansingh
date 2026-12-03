@@ -32,7 +32,9 @@ on with the server running. If it doesn't load:
 - Some guest or mesh networks block devices from reaching each other; use the main network.
 
 To add it to your home screen: Share, then **Add to Home Screen** (iPhone), or ⋮, then **Add to Home screen** (Android).
-The dashboard is read-only, but `--lan` lets anyone on your Wi-Fi view it. Don't use it on public Wi-Fi. Requires Python 3.9+ (on Windows also `pip install tzdata`).
+The dashboard is read-only, but `--lan` lets anyone on your Wi-Fi view it. Don't use it on public Wi-Fi.
+
+Requires Python 3.9+ (on Windows also `pip install tzdata`).
 The page loads Chart.js from the jsDelivr CDN, so the browser needs internet access.
 
 Options (also settable as environment variables):
