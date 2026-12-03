@@ -14,6 +14,7 @@
   let mode = "live";           // "live" or a YYYY-MM-DD string
   let lastState = null;
   let lastHistKey = null;
+  let liveCache = { date: null, rows: [], settle: null };
   let mainChart = null, pmfChart = null;
   let settleTs = null;
 
@@ -204,15 +205,75 @@
   }
 
   // ------------------------------------------------------------------ data
-  async function getJSON(url) {
-    const r = await fetch(url, { cache: "no-store" });
-    if (!r.ok) throw new Error(url + " → " + r.status);
+  async function getJSON(url, headers) {
+    const r = await fetch(url, { cache: "no-store", headers });
+    if (!r.ok) throw new Error(url.split("?")[0] + " → " + r.status);
     return r.json();
+  }
+
+  // ---- data layer: local Python server (/api/*) or hosted Supabase (window.WTI_CONFIG)
+  const CFG = window.WTI_CONFIG || null;
+  const MONTHS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+  const etHour = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" });
+  function settleMs(ds) {           // 2:30 PM ET on date ds
+    const [y, m, d] = ds.split("-").map(Number);
+    const est = Date.UTC(y, m - 1, d, 19, 30);
+    return Number(etHour.format(est)) === 15 ? est - 3600e3 : est;
+  }
+  const tickerFor = (ds) => { const [y, m, d] = ds.split("-"); return `KXWTI-${y.slice(2)}${MONTHS[+m - 1]}${d}14`; };
+  function sb(path) {
+    return getJSON(CFG.supabaseUrl + "/rest/v1/" + path, { apikey: CFG.key, Authorization: "Bearer " + CFG.key });
+  }
+  const POLL_COLS = "t,event,spot,spot_stale,mean,median,band_low,band_high,band_prob,gap";
+  const toRow = (r) => ({ ...r, t: Date.parse(r.t) });
+
+  const api = CFG ? {
+    async state() {
+      const [row] = await sb("wti_state?id=eq.1&select=payload,updated_at");
+      const st = (row && row.payload) || {};
+      st.updated_at = row ? Date.parse(row.updated_at) : null;
+      return st;
+    },
+    async dates() {
+      const days = await sb("wti_days?select=event_date,settle,final&order=event_date.desc");
+      return { current: lastState && lastState.event_date,
+               dates: days.map((d) => ({ date: d.event_date, settle: d.settle, final: d.final })) };
+    },
+    async history(ds, sinceMs) {
+      const rows = [];
+      const since = sinceMs ? "&t=gt." + encodeURIComponent(new Date(sinceMs).toISOString()) : "";
+      for (let off = 0; ; off += 1000) {           // PostgREST caps responses at 1000 rows
+        const page = await sb(`wti_polls?select=${POLL_COLS}&event_date=eq.${ds}${since}&order=t.asc&limit=1000&offset=${off}`);
+        rows.push(...page.map(toRow));
+        if (page.length < 1000) break;
+      }
+      const [lad] = sinceMs ? [null] : await sb(`wti_ladders?event_date=eq.${ds}&select=event,t,ladder,stats`);
+      const [st] = await sb(`wti_settles?event_date=eq.${ds}&select=settle,final`);
+      return { date: ds, event: tickerFor(ds), settle_ts: settleMs(ds), settle: st ? st.settle : null,
+               settle_final: st ? st.final : false, rows,
+               ladder: lad ? { ...lad, t: Date.parse(lad.t) } : null, incremental: !!sinceMs };
+    },
+  } : {
+    state: () => getJSON("/api/state"),
+    dates: () => getJSON("/api/dates"),
+    history: (ds) => getJSON("/api/history?date=" + ds),
+  };
+
+  // Stale flags, computed the same way in both modes.
+  function markStale(st) {
+    const now = Date.now(), limit = (st.poll_interval || 60) * 2.5 * 1000;
+    const poller_down = st.updated_at != null && now - st.updated_at > limit;
+    if (st.kalshi_stale == null || CFG)
+      st.kalshi_stale = !!st.kalshi_error || !st.kalshi_fetched_at || now - st.kalshi_fetched_at > limit;
+    if (st.spot_stale == null || CFG)
+      st.spot_stale = !!st.spot_error || !st.spot_fetched_at || now - st.spot_fetched_at > limit;
+    if (poller_down && !st.message) st.message = "The cloud poller hasn't reported for a few minutes — showing the last data it saved.";
+    return st;
   }
 
   async function refreshDates() {
     try {
-      const d = await getJSON("/api/dates");
+      const d = await api.dates();
       const sel = $("day"), keep = sel.value;
       sel.innerHTML = '<option value="live">Live</option>';
       for (const it of d.dates) {
@@ -230,7 +291,7 @@
     if (mode !== "live") return;
     let st;
     try {
-      st = await getJSON("/api/state");
+      st = markStale(await api.state());
     } catch (e) {
       setStatus("server unreachable — showing last data", "stale");
       return;
@@ -268,15 +329,19 @@
     if (st.event_date && key !== lastHistKey) {
       lastHistKey = key;
       try {
-        const h = await getJSON("/api/history?date=" + st.event_date);
-        if (mode === "live") renderMain(h.rows, h.settle);
+        // hosted: fetch only rows newer than what we already have for this day
+        const cached = liveCache.date === st.event_date ? liveCache.rows : [];
+        const since = CFG && cached.length ? cached[cached.length - 1].t : null;
+        const h = await api.history(st.event_date, since);
+        liveCache = { date: st.event_date, rows: h.incremental ? cached.concat(h.rows) : h.rows, settle: h.settle };
+        if (mode === "live") renderMain(liveCache.rows, liveCache.settle);
       } catch (e) { /* keep last chart */ }
     }
   }
 
   async function showDay(ds) {
     let h;
-    try { h = await getJSON("/api/history?date=" + ds); }
+    try { h = await api.history(ds); }
     catch (e) { banner("Could not load " + ds + ": " + e.message); return; }
     settleTs = h.settle_ts;
     $("event").textContent = `${h.event} · ${h.date}`;
@@ -303,14 +368,14 @@
     $("day").addEventListener("change", (e) => {
       mode = e.target.value;
       lastHistKey = null;
+      liveCache = { date: null, rows: [], settle: null };
       delete document.querySelector(".table-wrap").dataset.userScrolled;
       if (mode === "live") refreshLive(); else showDay(mode);
     });
     const wrap = document.querySelector(".table-wrap");
     wrap.addEventListener("wheel", () => { wrap.dataset.userScrolled = "1"; }, { passive: true });
     wrap.addEventListener("touchmove", () => { wrap.dataset.userScrolled = "1"; }, { passive: true });
-    refreshDates();
-    refreshLive();
+    refreshLive().then(refreshDates);
     setInterval(refreshLive, 15e3);
     setInterval(refreshDates, 5 * 60e3);
     setInterval(tickCountdown, 1e3);

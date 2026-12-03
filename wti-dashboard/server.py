@@ -464,6 +464,14 @@ def make_handler(poller: Poller, store: Store):
                     "settle": s.get("settle"), "settle_final": s.get("final", False),
                     "rows": store.history(ds), "ladder": store.load_ladder(ds),
                 })
+            if url.path == "/config.js":  # local mode: use this server's /api, not Supabase
+                body = b"window.WTI_CONFIG = null;\n"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/javascript")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return None
             if url.path.startswith("/api/"):
                 return self._json({"error": "not found"}, 404)
             return super().do_GET()

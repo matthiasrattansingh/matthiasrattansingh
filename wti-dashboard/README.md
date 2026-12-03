@@ -48,6 +48,21 @@ Options (also settable as environment variables):
 | `--data-dir` | `WTI_DATA_DIR` | `wti-dashboard/data` | where history lives |
 | `--once` | | | poll once, print the computed row as JSON, exit |
 
+## Cloud mode (works anywhere, computer off)
+
+The same dashboard also runs without your computer:
+
+- **Poller:** Supabase Edge Function `wti-poll` (`supabase/functions/wti-poll/index.ts`) in the
+  `trini-predict` project. A `pg_cron` job (`wti-poll-every-minute`) calls it every minute. It uses
+  the same math, roll-over, 30 s Kalshi floor and backoff as `server.py`.
+- **History:** Postgres tables `wti_polls`, `wti_ladders`, `wti_settles` and `wti_state`
+  (schema in `supabase/schema.sql`). The public key can read them; only the function can write them.
+- **Page:** the same `web/` folder. `web/config.js` points it at Supabase. Any static host works
+  (Vercel, Netlify, GitHub Pages); there is no build step. When you run `server.py` locally it
+  overrides `config.js`, so local mode keeps using the local poller.
+
+To pause cloud polling: `select cron.unschedule('wti-poll-every-minute');` in the Supabase SQL editor.
+
 ## Where the history lives
 
 ```
