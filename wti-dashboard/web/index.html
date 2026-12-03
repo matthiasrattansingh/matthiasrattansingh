@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WTI · Kalshi implied vs spot</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+</head>
+<body class="viz-root">
+<header class="top">
+  <div class="title">
+    <h1>WTI daily settle · Kalshi implied vs futures spot</h1>
+    <div class="sub"><span id="event">—</span> · settle 1:30 PM CT <span id="countdown"></span></div>
+  </div>
+  <div class="controls">
+    <label for="day">Day</label>
+    <select id="day"><option value="live">Live</option></select>
+    <span id="status" class="badge">connecting…</span>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<section class="tiles" aria-label="Current statistics">
+  <div class="tile"><div class="k">WTI spot (CL=F)</div><div class="v" id="t-spot">—</div><div class="s" id="t-spot-s"></div></div>
+  <div class="tile"><div class="k">Implied mean</div><div class="v" id="t-mean">—</div><div class="s">lowest strike + ½·ΣP</div></div>
+  <div class="tile"><div class="k">Implied median</div><div class="v" id="t-median">—</div><div class="s">P(above) = 50%</div></div>
+  <div class="tile"><div class="k">Most likely $0.50 band</div><div class="v" id="t-band">—</div><div class="s" id="t-band-s"></div></div>
+  <div class="tile"><div class="k">Gap (mean − spot)</div><div class="v" id="t-gap">—</div><div class="s" id="t-gap-s"></div></div>
+  <div class="tile"><div class="k" id="t-last-k">Last poll</div><div class="v small" id="t-last">—</div><div class="s" id="t-last-s"></div></div>
+</section>
+
+<section class="card">
+  <div class="card-h">
+    <h2>Spot vs implied mean</h2>
+    <span class="hint">times in CT · shaded area = gap</span>
+  </div>
+  <div class="chart-wrap"><canvas id="main" aria-label="Spot and implied mean over time"></canvas></div>
+  <div id="main-empty" class="empty" hidden>No polls recorded for this day yet.</div>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <div class="card-h"><h2>Implied probability per $0.50 band</h2><span class="hint" id="ladder-time"></span></div>
+    <div class="chart-wrap short"><canvas id="pmf" aria-label="Probability of settling in each band"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Strike ladder</h2><span class="hint">highlighted = most likely band</span></div>
+    <div class="table-wrap">
+      <table id="ladder">
+        <thead><tr><th>Strike</th><th>Bid</th><th>Ask</th><th class="pcol">P(above)</th><th>Band P</th><th>Volume</th><th>OI</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<footer>Kalshi public API (KXWTI) + Yahoo Finance CL=F · polled every 60 s · history in <code>data/history/</code></footer>
+<script src="app.js"></script>
+</body>
+</html>
