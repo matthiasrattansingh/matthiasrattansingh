@@ -13,7 +13,26 @@ install and it runs with one command.
 python3 wti-dashboard/server.py
 ```
 
-Then open <http://127.0.0.1:8765>. Requires Python 3.9+ (on Windows also `pip install tzdata`).
+Then open <http://127.0.0.1:8765> on the same computer.
+
+### On your phone (same Wi-Fi)
+
+`127.0.0.1` only works on the computer running the server. To open it on a phone:
+
+```bash
+python3 wti-dashboard/server.py --lan
+```
+
+The terminal prints a line like `on your phone (same Wi-Fi): http://192.168.1.23:8765`. Type that
+address into the phone's browser. The phone must be on the same Wi-Fi, and the computer must stay
+on with the server running. If it doesn't load:
+
+- macOS may ask "accept incoming connections?" for Python: click **Allow**.
+- On Windows, allow Python through the firewall on **Private** networks.
+- Some guest or mesh networks block devices from reaching each other; use the main network.
+
+To add it to your home screen: Share, then **Add to Home Screen** (iPhone), or ⋮, then **Add to Home screen** (Android).
+The dashboard is read-only, but `--lan` lets anyone on your Wi-Fi view it. Don't use it on public Wi-Fi. Requires Python 3.9+ (on Windows also `pip install tzdata`).
 The page loads Chart.js from the jsDelivr CDN, so the browser needs internet access.
 
 Options (also settable as environment variables):
@@ -21,6 +40,7 @@ Options (also settable as environment variables):
 | flag | env | default | |
 |---|---|---|---|
 | `--port` | `WTI_PORT` | `8765` | HTTP port |
+| `--lan` | | | listen on all interfaces (same as `--host 0.0.0.0`) and print the phone URL |
 | `--host` | `WTI_HOST` | `127.0.0.1` | bind address |
 | `--interval` | `WTI_INTERVAL` | `60` | poll seconds (clamped to ≥ 30) |
 | `--data-dir` | `WTI_DATA_DIR` | `wti-dashboard/data` | where history lives |

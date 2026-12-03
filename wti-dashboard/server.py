@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -470,6 +471,17 @@ def make_handler(poller: Poller, store: Store):
     return Handler
 
 
+def lan_ip() -> str | None:
+    """Best guess at this machine's address on the local network (sends no packets)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            ip = s.getsockname()[0]
+        return None if ip.startswith("127.") else ip
+    except OSError:
+        return None
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--host", default=os.environ.get("WTI_HOST", "127.0.0.1"))
@@ -477,10 +489,14 @@ def main(argv=None) -> int:
     ap.add_argument("--interval", type=float, default=float(os.environ.get("WTI_INTERVAL", "60")),
                     help=f"poll interval seconds (min {KALSHI_MIN_POLL_S})")
     ap.add_argument("--data-dir", default=os.environ.get("WTI_DATA_DIR", os.path.join(ROOT, "data")))
+    ap.add_argument("--lan", action="store_true",
+                    help="listen on all interfaces so phones/tablets on the same Wi-Fi can open it")
     ap.add_argument("--once", action="store_true", help="poll once, print the result, and exit")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
 
+    if args.lan:
+        args.host = "0.0.0.0"
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     store = Store(args.data_dir)
@@ -496,7 +512,16 @@ def main(argv=None) -> int:
 
     poller.start()
     server = ThreadingHTTPServer((args.host, args.port), make_handler(poller, store))
-    log.info("dashboard on http://%s:%d  (history in %s)", args.host, args.port, store.hist_dir)
+    log.info("history in %s", store.hist_dir)
+    log.info("dashboard on this computer: http://127.0.0.1:%d", args.port)
+    if args.host in ("0.0.0.0", "::"):
+        ip = lan_ip()
+        if ip:
+            log.info("on your phone (same Wi-Fi):  http://%s:%d", ip, args.port)
+        else:
+            log.info("on your phone: http://<this computer's local IP>:%d", args.port)
+    else:
+        log.info("to open it from a phone on the same Wi-Fi, restart with --lan")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
