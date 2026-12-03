@@ -1,5 +1,7 @@
 # WTI · Kalshi implied distribution vs futures spot
 
+**Live (works anywhere, on any device): <https://trini-predict.vercel.app>**
+
 A live local dashboard that compares the probability distribution implied by Kalshi's daily WTI
 settle markets (`KXWTI-…14`, 2:30 PM ET / 1:30 PM CT settle) with the WTI front-month futures price
 (Yahoo Finance `CL=F`), polling both every 60 seconds.
@@ -35,7 +37,7 @@ To add it to your home screen: Share, then **Add to Home Screen** (iPhone), or �
 The dashboard is read-only, but `--lan` lets anyone on your Wi-Fi view it. Don't use it on public Wi-Fi.
 
 Requires Python 3.9+ (on Windows also `pip install tzdata`).
-The page loads Chart.js from the jsDelivr CDN, so the browser needs internet access.
+Chart.js 4.4.7 (MIT) is bundled in `web/vendor/`, so the page needs no CDN.
 
 Options (also settable as environment variables):
 
@@ -57,7 +59,9 @@ The same dashboard also runs without your computer:
   the same math, roll-over, 30 s Kalshi floor and backoff as `server.py`.
 - **History:** Postgres tables `wti_polls`, `wti_ladders`, `wti_settles` and `wti_state`
   (schema in `supabase/schema.sql`). The public key can read them; only the function can write them.
-- **Page:** the same `web/` folder. `web/config.js` points it at Supabase. Any static host works
+- **Page:** the same `web/` folder, deployed as static files to the Vercel project `trini-predict`
+  (<https://trini-predict.vercel.app>). That project's framework setting was changed from Next.js to
+  none. Its earlier Trini Predict deployments are still listed in Vercel and can be promoted back. `web/config.js` points it at Supabase. Any static host works
   (Vercel, Netlify, GitHub Pages); there is no build step. When you run `server.py` locally it
   overrides `config.js`, so local mode keeps using the local poller.
 

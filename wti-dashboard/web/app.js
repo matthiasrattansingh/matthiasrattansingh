@@ -1,4 +1,4 @@
-/* WTI dashboard front end - no build step. Chart.js 4 from CDN. */
+/* WTI dashboard front end - no build step. Chart.js 4.4.7 bundled in vendor/. */
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -383,7 +383,7 @@
   }
   if (window.Chart) boot();
   else {
-    banner("Chart library failed to load from the CDN — check your internet connection.");
+    banner("Chart library failed to load — try reloading the page.");
     window.addEventListener("load", () => window.Chart && (banner(null), boot()));
   }
 })();
