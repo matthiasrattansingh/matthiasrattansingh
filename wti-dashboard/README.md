@@ -67,6 +67,23 @@ The same dashboard also runs without your computer:
 
 To pause cloud polling: `select cron.unschedule('wti-poll-every-minute');` in the Supabase SQL editor.
 
+## Historical data and analysis
+
+```bash
+python3 wti-dashboard/backfill.py --since 2026-09-24   # rebuild past days from Kalshi + Yahoo history
+python3 wti-dashboard/analyze.py                       # mean-reversion / who-leads / settle-accuracy report
+```
+
+`backfill.py` rebuilds every settled daily event minute by minute. It uses 1-minute Kalshi bid/ask
+candles for every strike, the dashboard's own math, and Yahoo CL=F at the finest resolution still
+available: 1 minute for the last 7 days, 5 minutes for the last 60 days, 1 hour before that. Days
+settled before Kalshi's archive cutoff come from its `/historical` endpoints, one strike at a time,
+so those are slow. Raw responses are cached in `data/backfill/raw/`, so reruns are free.
+
+`analysis/` holds the 2026-12-03 run: `report-2026-12-03.md` and `wti_gap_5min.csv`, which covers
+47 days on a 5-minute grid. The same 47 days are loaded into Supabase (`wti_polls.source = 'backfill'`),
+so they show up in the dashboard's Day picker.
+
 ## Where the history lives
 
 ```
